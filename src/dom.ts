@@ -1,4 +1,4 @@
-type Child = Node | string | null | false;
+type Child = Node | string | null | false | undefined;
 
 /** Build an element. Text always goes in as text, never as HTML, because road names come from public data. */
 export function h<K extends keyof HTMLElementTagNameMap>(
@@ -17,7 +17,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 /** Replace an element's contents, skipping empty entries. */
 export function fill(el: Element, ...children: Child[]) {
-  el.replaceChildren(...children.filter((c): c is Node | string => c !== null && c !== false));
+  el.replaceChildren(...children.filter((c): c is Node | string => c !== null && c !== false && c !== undefined && c !== ""));
 }
 
 /** One of our bundled icons. */

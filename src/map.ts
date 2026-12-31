@@ -1,3 +1,4 @@
+import type { FeatureCollection } from "geojson";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -63,20 +64,29 @@ export class RoadMap {
     return STYLES + (this.dark.matches ? "dark" : "positron");
   }
 
+  private data(): FeatureCollection {
+    return {
+      type: "FeatureCollection",
+      features: this.roads.map((r) => ({
+        type: "Feature",
+        properties: { id: r.id, score: r.score },
+        geometry: { type: "LineString", coordinates: r.line },
+      })),
+    };
+  }
+
+  /** Redraw line widths after scores change. */
+  updateScores() {
+    this.map.getSource<maplibregl.GeoJSONSource>("roads")?.setData(this.data());
+  }
+
   private addRoads() {
     const color = COLORS[this.dark.matches ? "dark" : "light"];
     // Draw above the base roads but below place and road names.
     const labels = this.map.getStyle().layers.find((l) => l.type === "symbol" && !/^water_name|oneway/.test(l.id))?.id;
     this.map.addSource("roads", {
       type: "geojson",
-      data: {
-        type: "FeatureCollection",
-        features: this.roads.map((r) => ({
-          type: "Feature",
-          properties: { id: r.id, score: r.score },
-          geometry: { type: "LineString", coordinates: r.line },
-        })),
-      },
+      data: this.data(),
     });
     if (this.dark.matches) {
       // The stock dark style prints town names too dim to read outdoors.

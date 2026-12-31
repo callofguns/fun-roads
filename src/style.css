@@ -5,6 +5,8 @@
   --green-fill: light-dark(#00704a, #1b7a52);
   --label: light-dark(#000, #fff);
   --label-2: light-dark(rgb(60 60 67 / 0.76), rgb(235 235 245 / 0.64));
+  --red: light-dark(#c5221f, #ff6961);
+  --red-fill: light-dark(#d0302a, #c9342c);
   --separator: light-dark(rgb(60 60 67 / 0.2), rgb(84 84 88 / 0.6));
   --surface: light-dark(#fff, #1c1c1e);
   --fill: light-dark(rgb(120 120 128 / 0.12), rgb(120 120 128 / 0.24));
@@ -55,7 +57,7 @@ h1 { font-size: 1.375rem; line-height: 1.27; font-weight: 700; letter-spacing: -
 .sub { margin-top: 2px; font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); }
 /* The part of the sheet below the screen edge becomes padding, so the last row can always be reached. */
 .body > .note:first-child { margin-top: 0; }
-.body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--shift, 0px) + env(safe-area-inset-bottom) + 24px); }
+.body { flex: 1; scroll-padding-bottom: calc(var(--shift, 0px) + env(safe-area-inset-bottom) + 24px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--shift, 0px) + env(safe-area-inset-bottom) + 24px); }
 
 .primary, .secondary {
   display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 12px 16px;
@@ -101,7 +103,47 @@ h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
 .fine { margin-top: 8px; font-size: 0.8125rem; line-height: 1.38; color: var(--label-2); }
 .skeleton div { height: 60px; margin: 12px 0; border-radius: 10px; background: var(--fill); }
 
+.round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -4px -8px 0 0; border-radius: 50%; color: var(--green); }
+.round .icon svg { width: 1.625rem; height: 1.625rem; }
+.centered { padding-top: 4px; }
+.row-rating { display: flex; align-items: center; gap: 4px; font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.row-rating .icon { color: var(--green); }
+.row-rating .icon svg { width: 0.875rem; height: 0.875rem; fill: currentColor; }
+.change { margin: -4px 0 8px; font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); }
+.rating { margin-top: 24px; }
+.rating h2 { margin-bottom: 2px; }
+.average { font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.average b { font-weight: 600; color: var(--label); }
+.stars { display: flex; margin: 4px 0 0 -8px; }
+.star { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 10px; color: var(--label-2); }
+.star .icon svg { width: 1.875rem; height: 1.875rem; stroke-width: 1.5; }
+.star.lit { color: var(--green); }
+.star.lit .icon svg { fill: currentColor; }
+.star:active { opacity: 0.6; }
+.status { font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); }
+.body > .status { margin-bottom: 12px; }
+.failed { color: var(--red); }
+.sign-in { margin: 4px 0 8px; }
+.sign-in p { margin-bottom: 12px; }
+.google {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 12px 16px; border-radius: 14px;
+  font-weight: 600; background: light-dark(#fff, #131314); color: light-dark(#1f1f1f, #e3e3e3); box-shadow: inset 0 0 0 1px light-dark(#747775, #8e918f);
+}
+.google:active { opacity: 0.75; }
+.google:disabled, .secondary:disabled, .danger:disabled, .plain:disabled { opacity: 0.5; cursor: default; }
+.plain { min-height: 44px; padding: 8px 0; color: var(--green); font-weight: 600; }
+.plain.red { width: 100%; margin-top: 8px; color: var(--red); }
+.danger { width: 100%; min-height: 50px; padding: 12px 16px; border-radius: 14px; font-weight: 600; background: var(--red-fill); color: #fff; }
+.confirm { margin-top: 20px; }
+.confirm p { margin-bottom: 12px; }
+.confirm .plain { width: 100%; }
+.account .status, .lead { margin-bottom: 16px; }
+.account .fine { margin-top: 20px; }
+.fine a { color: var(--green); }
+.email { overflow-wrap: anywhere; }
+
 @media (hover: hover) {
+  .round:hover { background: var(--fill); }
   .row:hover { background: var(--fill); }
   .back:hover { background: var(--fill); }
 }
