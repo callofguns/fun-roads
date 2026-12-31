@@ -7,15 +7,31 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - Installable web app (PWA), hosted on Vercel's free plan, no running costs
 - Paved public roads for cars; opens on roads within 15 miles
 - Score: 50% curves, 25% scenery, 25% quiet and flowing
-- Road details: score breakdown, length and drive time, open in Maps
+- Without a location, or with no roads in range, it shows the whole state
+- Look: Apple-style map with a pull-up list, road-sign green, light and dark
+- Road details: score breakdown, length and drive time, directions to the nearer end in a maps app
+- November to April, every road shows a winter reminder
 - Later: ratings from signed-in users
 
 ## Steps
 
 - [x] 1. Find and score New Hampshire roads (`data/roads.json`)
-- [ ] 2. Map app with nearby roads and road details
+- [x] 2. Map app with nearby roads and road details
 - [ ] 3. Installable, deployed to Vercel
 - [ ] 4. Sign-in and ratings
+
+## Running the app
+
+Needs Node 22 or later.
+
+```sh
+npm install
+npm run dev      # local development
+npm test         # unit tests
+npm run build    # production files in dist/
+```
+
+The base map comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key. Icons are [Lucide](https://lucide.dev).
 
 ## Rebuilding the road data
 
