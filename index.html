@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Find fun roads to drive in New Hampshire, scored for curves, scenery and quiet." />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fun Roads</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="map" aria-label="Map of fun roads"></div>
+    <button id="locate" class="float" type="button" aria-label="Show roads near me"></button>
+    <main id="sheet" class="sheet">
+      <div id="handle" class="handle">
+        <button id="grabber" class="grabber" type="button" aria-label="Expand list" aria-expanded="false"></button>
+        <div id="header"></div>
+      </div>
+      <div id="body" class="body"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
