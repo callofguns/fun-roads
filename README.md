@@ -17,7 +17,7 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 
 - [x] 1. Find and score New Hampshire roads (`data/roads.json`)
 - [x] 2. Map app with nearby roads and road details
-- [ ] 3. Installable, deployed to Vercel
+- [x] 3. Installable, deployed to Vercel
 - [ ] 4. Sign-in and ratings
 
 ## Running the app
