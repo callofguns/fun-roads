@@ -11,7 +11,10 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - Look: Apple-style map with a pull-up list, road-sign green, light and dark
 - Road details: score breakdown, length and drive time, directions to the nearer end in a maps app
 - November to April, every road shows a winter reminder
-- Later: ratings from signed-in users
+- Ratings: 1 to 5 stars, one per driver per road, changeable, no comments
+- Ratings move a score by up to 20 points, and get halfway there at 10 ratings. 3 stars changes nothing
+- Sign-in with Google only for now. Email needs a domain and Apple needs a paid membership, so both can come later
+- Other people only see the average and the number of drivers
 
 ## Steps
 
@@ -29,11 +32,23 @@ npm install
 npm run dev      # local development
 npm test         # unit tests
 npm run build    # production files in dist/
+npm run local    # built site with working ratings, a pretend Google account and a temporary database
 ```
 
 The base map comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key. Icons are [Lucide](https://lucide.dev).
 
+## Ratings setup
+
+Ratings stay hidden until these are set for Production in Vercel. Never commit them.
+
+- `DATABASE_URL`: added by connecting a Neon database to the project
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from a Google "Web application" client whose redirect URI is `https://fun-roads.vercel.app/api/auth/callback/google`
+
+Each production build creates any missing tables. `APP_URL` is only needed if the site moves to another address. Sign-in uses [Better Auth](https://better-auth.com) and runs in `api/` with its code in `server/`.
+
 ## Rebuilding the road data
+
+Ratings are attached to road ids, which come from a road's name and midpoint. If a rebuild changes an id, that road's ratings no longer show, so compare ids before publishing new data.
 
 Needs Python 3 and `osmium-tool`. Run from the repo root, with the downloads in `work/`:
 

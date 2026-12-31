@@ -21,11 +21,13 @@ const cached = (request) => caches.match(request, { ignoreVary: true });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  const { origin, pathname } = new URL(request.url);
+  // Sign-in and ratings must always reach the server.
+  if (request.method !== "GET" || origin !== location.origin || pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
     // Prefer the newest page, but don't leave a driver on weak signal waiting for it.
     const slow = new Promise((_, reject) => setTimeout(reject, 4000));
-    event.respondWith(Promise.race([fetch(request), slow]).catch(async () => (await cached("/")) ?? fetch(request)));
+    event.respondWith(Promise.race([fetch(request), slow]).catch(async () => (await cached(pathname)) ?? (await cached("/")) ?? fetch(request)));
     return;
   }
   event.respondWith(cached(request).then((hit) => hit ?? fetch(request)));

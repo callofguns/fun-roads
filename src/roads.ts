@@ -8,6 +8,7 @@ export interface Road {
   to: string;
   km: number;
   minutes: number;
+  /** Shown and ranked by. Starts as the map score and moves with driver ratings. */
   score: number;
   curves: number;
   scenery: number;
