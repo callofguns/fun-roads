@@ -1,0 +1,4 @@
+.claude/
+pipeline/
+dist/
+node_modules/

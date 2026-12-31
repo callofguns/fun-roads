@@ -229,3 +229,8 @@ addEventListener("hashchange", () => {
   route();
 });
 void start();
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Installing or offline use is a bonus, so a failure here is fine to ignore.
+  addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
