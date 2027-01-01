@@ -30,7 +30,7 @@ h1:focus { outline: none; }
 .icon svg { width: 1.25rem; height: 1.25rem; }
 
 /* Ends above the tab bar: Chrome can leave a blank strip on a map that is partly covered by something solid. */
-#map { position: fixed; inset: 0 0 var(--tabs); }
+#map { position: fixed; inset: 0 0 var(--tabs); background: var(--page); }
 .map-error { padding: 5rem 1.5rem; text-align: center; color: var(--label-2); }
 .maplibregl-ctrl-top-left { top: env(safe-area-inset-top); }
 #map .maplibregl-ctrl-attrib { margin: 8px; padding: 2px 8px; border-radius: 8px; background: var(--glass); font-size: 0.6875rem; line-height: 1.4; }
@@ -38,6 +38,15 @@ h1:focus { outline: none; }
 .me { width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: #0a7aff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
 
 [data-view="home"] :is(#map, #sheet, #locate), [data-view="welcome"] :is(#map, #sheet, #locate, #tabs), [data-view="map"] #home { visibility: hidden; }
+/* While Home slides, both tabs show. */
+[data-sliding="home"] :is(#home, #map, #sheet, #locate) { visibility: visible !important; }
+[data-sliding="home"] #home { box-shadow: 0 0 24px rgb(0 0 0 / 0.2); }
+.settling :is(#home, #header, #body, .peek) { transition: transform 300ms var(--ease); }
+.peek { position: absolute; inset: 20px 0 0; display: flex; flex-direction: column; pointer-events: none; }
+.peek-header { flex: none; padding: 0 16px 12px; }
+.pager { display: flex; align-items: center; justify-content: space-between; margin-top: 20px; color: var(--label-2); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.pager .round { margin: 0 -8px; }
+.pager .round:disabled { opacity: 0.3; cursor: default; }
 .tabs {
   position: fixed; inset: auto 0 0; z-index: 2; display: flex; height: var(--tabs); padding-bottom: env(safe-area-inset-bottom);
   background: var(--surface); border-top: 0.5px solid var(--separator);
@@ -49,7 +58,7 @@ h1:focus { outline: none; }
 .tabs a:focus-visible { outline-offset: -4px; border-radius: 12px; }
 
 .home {
-  position: fixed; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--page);
+  position: fixed; inset: 0; z-index: 1; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; background: var(--page);
   padding: calc(env(safe-area-inset-top) + 20px) 16px calc(var(--tabs) + 24px);
 }
 .home h1 { font-size: 2rem; line-height: 1.2; }
@@ -88,7 +97,7 @@ h1:focus { outline: none; }
 
 .sheet {
   position: fixed; inset: auto 0 var(--tabs); height: calc(100dvh - env(safe-area-inset-top) - 56px - var(--tabs));
-  display: flex; flex-direction: column; background: var(--surface);
+  display: flex; flex-direction: column; overflow: hidden; background: var(--surface);
   border-radius: 22px 22px 0 0; box-shadow: 0 -2px 16px rgb(0 0 0 / 0.14);
   transform: translateY(var(--shift, 0)); transition: transform 350ms var(--ease);
 }
@@ -101,7 +110,7 @@ h1 { font-size: 1.375rem; line-height: 1.27; font-weight: 700; letter-spacing: -
 .sub { margin-top: 2px; font-size: 0.9375rem; line-height: 1.33; color: var(--label-2); }
 /* The part of the sheet below the tab bar becomes padding, so the last row can always be reached. */
 .body > .note:first-child { margin-top: 0; }
-.body { flex: 1; scroll-padding-bottom: calc(var(--shift, 0px) + 24px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--shift, 0px) + 24px); }
+.body { flex: 1; touch-action: pan-y pinch-zoom; scroll-padding-bottom: calc(var(--shift, 0px) + 24px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--shift, 0px) + 24px); }
 
 .primary, .secondary {
   display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 12px 16px;

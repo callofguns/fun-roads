@@ -29,7 +29,9 @@ export class Sheet {
       const move = (m: PointerEvent) => {
         if (m.pointerId !== e.pointerId) return;
         // A few pixels of slack keep taps on header buttons working.
-        if (!dragging && Math.abs(m.clientY - startY) < 6) return;
+        if (!dragging && (Math.abs(m.clientY - startY) < 6 || document.body.classList.contains("swiping"))) return;
+        // Mostly sideways is a swipe between pages.
+        if (!dragging && Math.abs(m.clientX - e.clientX) > Math.abs(m.clientY - startY)) return;
         if (!dragging) {
           dragging = true;
           handle.setPointerCapture(e.pointerId);
