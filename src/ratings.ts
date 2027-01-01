@@ -1,3 +1,4 @@
+import { keep, recall } from "./keep";
 import type { Road } from "./roads";
 
 /** Average stars and how many drivers gave them. */
@@ -25,22 +26,6 @@ export const drivers = (count: number) => `${count} ${count === 1 ? "driver" : "
 const SAVED = "ratings";
 const PENDING = "pending-rating";
 
-function readSaved<T>(key: string): T | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null");
-  } catch {
-    return null;
-  }
-}
-function save(key: string, value: unknown) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Private browsing can refuse storage. Ratings still work for this visit.
-  }
-}
-
 export class SignedOutError extends Error {}
 
 async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -65,7 +50,7 @@ export class Ratings {
   constructor(private roads: Road[]) {
     this.mapScores = new Map(roads.map((r) => [r.id, r.score]));
     // Start from the last known ratings, so the order holds without signal.
-    const saved = readSaved<Everyone>(SAVED);
+    const saved = recall<Everyone>(SAVED);
     if (saved?.enabled) this.apply(saved);
   }
 
@@ -106,7 +91,7 @@ export class Ratings {
   }
 
   private remember() {
-    save(SAVED, { enabled: this.enabled, roads: this.everyone });
+    keep(SAVED, { enabled: this.enabled, roads: this.everyone });
   }
 
   /** Save, change or (with null) remove this driver's rating. */
@@ -133,18 +118,18 @@ export class Ratings {
   /** Leaves for Google. The rating waits here and is saved on return. */
   async signIn(then: { hash: string; road?: string; stars?: number }) {
     const { url } = await call<{ url: string }>("/api/auth/sign-in/social", "POST", { provider: "google", callbackURL: "/", errorCallbackURL: "/" });
-    save(PENDING, { ...then, at: Date.now() });
+    keep(PENDING, { ...then, at: Date.now() });
     location.assign(url);
   }
 
   static hasPending(): boolean {
-    return readSaved(PENDING) !== null;
+    return recall(PENDING) !== null;
   }
 
   /** What the driver was doing before signing in, once, if it was recent. */
   static takePending(): { hash: string; road?: string; stars?: number } | null {
-    const pending = readSaved<{ hash: string; road?: string; stars?: number; at: number }>(PENDING);
-    save(PENDING, null);
+    const pending = recall<{ hash: string; road?: string; stars?: number; at: number }>(PENDING);
+    keep(PENDING, null);
     return pending && Date.now() - pending.at < 15 * 60_000 ? pending : null;
   }
 

@@ -1,3 +1,5 @@
+import { shapePath, type Point } from "./roads";
+
 type Child = Node | string | null | false | undefined;
 
 /** Build an element. Text always goes in as text, never as HTML, because road names come from public data. */
@@ -29,13 +31,23 @@ export function icon(svg: string): HTMLElement {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-export function shape(path: string, size: number): SVGSVGElement {
+function drawing(width: number, height: number, className: string, ...paths: string[]): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-  svg.setAttribute("class", "shape");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("class", className);
   svg.setAttribute("aria-hidden", "true");
-  const line = document.createElementNS(SVG, "path");
-  line.setAttribute("d", path);
-  svg.append(line);
+  for (const d of paths) {
+    const line = document.createElementNS(SVG, "path");
+    line.setAttribute("d", d);
+    svg.append(line);
+  }
   return svg;
+}
+
+export const shape = (path: string, size: number) => drawing(size, size, "shape", path);
+
+/** A road drawn large, with a painted centre line. */
+export function paintedRoad(line: Point[], width: number, height: number): SVGSVGElement {
+  const path = shapePath(line, width, 20, height);
+  return drawing(width, height, "painted", path, path);
 }

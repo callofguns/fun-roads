@@ -67,14 +67,19 @@ export class Sheet {
   private shiftFor(detent: Detent): number {
     const height = this.el.offsetHeight;
     if (detent === "full") return 0;
-    const visible = detent === "half" ? Math.max(340, innerHeight * 0.52) : this.handle.offsetHeight + 12;
+    const visible = detent === "half" ? Math.max(340, innerHeight * 0.56 - this.below()) : this.handle.offsetHeight + 12;
     return Math.max(0, height - visible);
+  }
+
+  /** Height of the tab bar under the sheet. */
+  private below(): number {
+    return parseFloat(getComputedStyle(this.el).bottom) || 0;
   }
 
   private place(shift: number) {
     this.shift = shift;
     this.el.style.setProperty("--shift", `${shift}px`);
-    document.documentElement.style.setProperty("--sheet-visible", `${this.el.offsetHeight - shift}px`);
+    document.documentElement.style.setProperty("--sheet-visible", `${this.el.offsetHeight - shift + this.below()}px`);
   }
 
   to(detent: Detent) {
@@ -86,9 +91,9 @@ export class Sheet {
 
   /** Space the map must keep clear so its content stays visible. */
   padding() {
-    if (WIDE.matches) return { top: 48, right: 48, bottom: 48, left: this.el.offsetWidth + 64 };
+    if (WIDE.matches) return { top: 88, right: 48, bottom: 48, left: this.el.offsetWidth + 64 };
     // At full height the map is hidden anyway, so plan for the half position.
     const visible = this.el.offsetHeight - this.shiftFor(this.detent === "full" ? "half" : this.detent);
-    return { top: 56, right: 80, bottom: Math.min(visible, innerHeight - 200) + 24, left: 32 };
+    return { top: 56, right: 80, bottom: Math.min(visible, innerHeight - this.below() - 200) + 24, left: 32 };
   }
 }

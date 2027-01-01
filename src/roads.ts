@@ -56,7 +56,6 @@ export function nearby(roads: Road[], from: Point, within = NEARBY_MILES): Nearb
   return roads.map((road) => ({ road, miles: milesToRoad(from, road.line) })).filter((n) => n.miles <= within);
 }
 
-/** The end of the road to drive to: the closer one, or the first when we don't know where the driver is. */
 /** Google Maps takes three stops from a phone browser, and the start of the road is one of them. */
 const GOOGLE_STOPS = 2;
 
@@ -110,19 +109,33 @@ export function isWinter(date: Date): boolean {
   return month >= 10 || month <= 3;
 }
 
-/** The road's own shape as an SVG path, centred in a square. */
-export function shapePath(line: Point[], size: number, inset: number): string {
+/** Roads to suggest: in winter, without the ones known to close, unless that leaves nothing. */
+export function openNow(roads: Road[], winter: boolean): Road[] {
+  const open = winter ? roads.filter((r) => !r.flags.includes("seasonal")) : roads;
+  return open.length ? open : roads;
+}
+
+/** A random road from the best third (at least five) that isn't in `seen`, or from all of those once every one was seen. */
+export function surprise(roads: Road[], seen: ReadonlySet<string>, random = Math.random): Road {
+  const good = roads.slice(0, Math.max(5, Math.ceil(roads.length / 3)));
+  const fresh = good.filter((r) => !seen.has(r.id));
+  const from = fresh.length ? fresh : good;
+  return from[Math.floor(random() * from.length)];
+}
+
+/** The road's own shape as an SVG path, centred in a box. */
+export function shapePath(line: Point[], width: number, inset: number, height = width): string {
   const points = line.map((p) => offset(line[0], p));
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const scale = (size - inset * 2) / Math.max(maxX - minX, maxY - minY, 1e-6);
+  const scale = Math.min((width - inset * 2) / Math.max(maxX - minX, 1e-6), (height - inset * 2) / Math.max(maxY - minY, 1e-6));
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
   let path = "";
   let last: [number, number] | null = null;
   points.forEach(([x, y], i) => {
-    const at: [number, number] = [size / 2 + (x - cx) * scale, size / 2 - (y - cy) * scale];
+    const at: [number, number] = [width / 2 + (x - cx) * scale, height / 2 - (y - cy) * scale];
     // Skip detail too small to see, but always keep the far end.
     if (last && i < points.length - 1 && Math.hypot(at[0] - last[0], at[1] - last[1]) < 0.7) return;
     path += `${last ? "L" : "M"}${at[0].toFixed(1)} ${at[1].toFixed(1)}`;

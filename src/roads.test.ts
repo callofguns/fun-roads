@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import data from "../data/roads.json";
-import { applePlansRoutes, between, formatMiles, googleHolds, isWinter, milesBetween, milesToRoad, nearby, routeLinks, shapePath, stopsAlong, type Point, type Road } from "./roads";
+import { applePlansRoutes, between, formatMiles, googleHolds, isWinter, milesBetween, milesToRoad, nearby, openNow, routeLinks, shapePath, stopsAlong, surprise, type Point, type Road } from "./roads";
 
 const roads = data.roads as unknown as Road[];
 const concord: Point = [-71.5376, 43.2081];
@@ -80,5 +80,30 @@ test("every road shape fits its thumbnail", () => {
     const numbers = shapePath(road.line, 44, 6).match(/-?[\d.]+/g)!.map(Number);
     expect(Math.min(...numbers)).toBeGreaterThanOrEqual(5.9);
     expect(Math.max(...numbers)).toBeLessThanOrEqual(38.1);
+  }
+});
+
+test("winter suggestions leave out roads known to close, unless that's all there is", () => {
+  const closes = roads.filter((r) => r.flags.includes("seasonal"));
+  expect(closes.length).toBeGreaterThan(0);
+  expect(openNow(roads, true).length).toBe(roads.length - closes.length);
+  expect(openNow(roads, false)).toBe(roads);
+  expect(openNow(closes, true)).toBe(closes);
+});
+
+test("surprises come from the best third and don't repeat until all were seen", () => {
+  const few = roads.slice(0, 30);
+  const seen = new Set<string>();
+  for (let i = 0; i < 10; i++) seen.add(surprise(few, seen).id);
+  expect([...seen].sort()).toEqual(few.slice(0, 10).map((r) => r.id).sort());
+  expect(few.slice(0, 10)).toContain(surprise(few, seen));
+  expect(surprise(few.slice(0, 2), new Set([few[0].id]))).toBe(few[1]);
+});
+
+test("wide shapes fill a wide box without leaving it", () => {
+  for (const road of roads) {
+    const points = shapePath(road.line, 340, 20, 200).match(/-?[\d.]+/g)!.map(Number);
+    const [xs, ys] = [points.filter((_, i) => i % 2 === 0), points.filter((_, i) => i % 2)];
+    expect(Math.min(...xs) >= 19.9 && Math.max(...xs) <= 320.1 && Math.min(...ys) >= 19.9 && Math.max(...ys) <= 180.1, road.id).toBe(true);
   }
 });
