@@ -15,6 +15,8 @@ export interface Road {
   quiet: number;
   flags: string[];
   line: Point[];
+  /** Positions in `line` a maps app must pass through to stay on the road. */
+  via: number[];
 }
 
 export interface Nearby {
@@ -55,17 +57,39 @@ export function nearby(roads: Road[], from: Point, within = NEARBY_MILES): Nearb
 }
 
 /** The end of the road to drive to: the closer one, or the first when we don't know where the driver is. */
-export function startPoint(line: Point[], from: Point | null): Point {
-  const [first, last] = [line[0], line[line.length - 1]];
-  return from && milesBetween(from, last) < milesBetween(from, first) ? last : first;
+/** Google Maps takes three stops from a phone browser, and the start of the road is one of them. */
+const GOOGLE_STOPS = 2;
+
+/** The start, in-between stops and far end, beginning at the end nearer to `from`. */
+export function stopsAlong(road: Road, from: Point | null): Point[] {
+  const { line, via } = road;
+  const stops = [0, ...via, line.length - 1].map((i) => line[i]);
+  const last = stops[stops.length - 1];
+  return from && milesBetween(from, last) < milesBetween(from, stops[0]) ? stops.reverse() : stops;
 }
 
-export function mapLinks([lon, lat]: Point) {
-  const to = `${lat},${lon}`;
+/** Whether Google Maps can be given enough stops to stay on the whole road. */
+export const googleHolds = (road: Road) => road.via.length <= GOOGLE_STOPS;
+
+/** Links that drive from wherever the person is to the road, then along all of it. */
+export function routeLinks(road: Road, from: Point | null) {
+  const stops = stopsAlong(road, from).map(([lon, lat]) => `${lat},${lon}`);
+  const start = stops[0];
+  const end = stops[stops.length - 1];
+  const between = stops.slice(1, -1);
+  const few = googleHolds(road) ? between : [1, 2].map((k) => between[Math.round((between.length - 1) * (k / 3))]);
   return {
-    apple: `https://maps.apple.com/?daddr=${to}&dirflg=d`,
-    google: `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=driving`,
+    apple: `https://maps.apple.com/directions?${[start, ...between].map((s) => `waypoint=${s}&`).join("")}destination=${end}&mode=driving`,
+    /** For Apple Maps before routes could be linked to: directions to the start of the road. */
+    appleStart: `https://maps.apple.com/?daddr=${start}&dirflg=d`,
+    google: `https://www.google.com/maps/dir/?api=1&waypoints=${[start, ...few].join("%7C")}&destination=${end}&travelmode=driving`,
   };
+}
+
+/** Apple Maps can be given a whole route from iOS 18.4 and macOS 15.4, which came with Safari 18.4. */
+export function applePlansRoutes(userAgent: string): boolean {
+  const [, major, minor] = userAgent.match(/Version\/(\d+)\.(\d+)/) ?? userAgent.match(/OS (\d+)_(\d+) like Mac/) ?? [];
+  return !major || Number(major) > 18 || (Number(major) === 18 && Number(minor) >= 4);
 }
 
 export function formatMiles(miles: number): string {

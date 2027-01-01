@@ -30,3 +30,8 @@ def test_lines_match_their_length_and_stay_in_new_hampshire():
 def test_drive_times_are_plausible():
     for r in ROADS:
         assert 10 < r["km"] / 1.609 / (max(r["minutes"], 1) / 60) < 70, r["id"]
+
+
+def test_map_stops_are_in_order_along_the_road():
+    for r in ROADS:
+        assert r["via"] == sorted(set(r["via"])) and all(0 < i < len(r["line"]) - 1 for i in r["via"]), r["id"]

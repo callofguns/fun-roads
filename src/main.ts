@@ -9,7 +9,7 @@ import { fill, h, icon, shape } from "./dom";
 import { RoadMap } from "./map";
 import { accountPanel, ratingSection } from "./panels";
 import { drivers, Ratings } from "./ratings";
-import { between, formatMiles, isWinter, mapLinks, milesToRoad, nearby, NEARBY_MILES, roadMiles, shapePath, startPoint, type Point, type Road } from "./roads";
+import { applePlansRoutes, between, formatMiles, googleHolds, isWinter, milesToRoad, nearby, NEARBY_MILES, roadMiles, routeLinks, shapePath, type Point, type Road } from "./roads";
 import { Sheet } from "./sheet";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -132,11 +132,26 @@ function showAccount() {
   if (sheet.detent === "low") sheet.to("half");
 }
 
+/** Buttons that load the whole road into the maps apps this device has. */
+function mapActions(road: Road) {
+  const links = routeLinks(road, user);
+  const external = { target: "_blank", rel: "noopener" };
+  const wholeInApple = applePlansRoutes(navigator.userAgent);
+  const notes = ["Starts where you are, then follows the whole road."];
+  if (isApple && !wholeInApple) notes.push("Your version of Apple Maps only goes to the start of it.");
+  if (!googleHolds(road)) notes.push("Google Maps may leave it for a faster road part of the way.");
+  return h("section", { class: "drive", "aria-label": "Directions" },
+    h("div", { class: "actions" },
+      isApple && h("a", { class: "primary", href: wholeInApple ? links.apple : links.appleStart, "aria-label": "Open in Apple Maps", ...external }, icon(navigationIcon), "Apple Maps"),
+      h("a", { class: isApple ? "secondary" : "primary", href: links.google, "aria-label": "Open in Google Maps", ...external }, icon(navigationIcon), isApple ? "Google Maps" : "Open in Google Maps"),
+    ),
+    h("p", { class: "fine" }, notes.join(" ")),
+  );
+}
+
 function showRoad(road: Road) {
   document.title = `${road.name} · Fun Roads`;
-  const links = mapLinks(startPoint(road.line, user));
   const miles = user && milesToRoad(user, road.line);
-  const external = { target: "_blank", rel: "noopener" };
   header.replaceChildren(
     h("div", { class: "title" },
       h("button", { class: "back", type: "button", "aria-label": "Back to list", click: goBack }, icon(backIcon)),
@@ -154,10 +169,7 @@ function showRoad(road: Road) {
   fill(
     body,
       h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
-      h("div", { class: "actions" },
-        h("a", { class: "primary", href: isApple ? links.apple : links.google, ...external }, icon(navigationIcon), "Open in Maps"),
-        isApple && h("a", { class: "secondary", href: links.google, ...external }, "Google Maps"),
-      ),
+      mapActions(road),
       winterNote(road),
       score,
       ratings.enabled && ratingSection(ratings, road, () => {

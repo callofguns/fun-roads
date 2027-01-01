@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import data from "../data/roads.json";
-import { between, formatMiles, isWinter, mapLinks, milesBetween, milesToRoad, nearby, shapePath, startPoint, type Point, type Road } from "./roads";
+import { applePlansRoutes, between, formatMiles, googleHolds, isWinter, milesBetween, milesToRoad, nearby, routeLinks, shapePath, stopsAlong, type Point, type Road } from "./roads";
 
 const roads = data.roads as unknown as Road[];
 const concord: Point = [-71.5376, 43.2081];
@@ -27,16 +27,41 @@ test("nothing is nearby from Boston's south shore", () => {
   expect(nearby(roads, [-70.8, 42.1])).toEqual([]);
 });
 
-test("directions go to the closer end, or the first end without a location", () => {
-  const line: Point[] = [[-72, 43], [-71, 43]];
-  expect(startPoint(line, [-71.1, 43])).toEqual([-71, 43]);
-  expect(startPoint(line, null)).toEqual([-72, 43]);
+const simple = { line: [[-72, 43], [-71.8, 43.1], [-71.5, 43.2], [-71, 43]], via: [2] } as unknown as Road;
+
+test("the route starts at the closer end, or the first end without a location", () => {
+  expect(stopsAlong(simple, null)).toEqual([[-72, 43], [-71.5, 43.2], [-71, 43]]);
+  expect(stopsAlong(simple, [-71.1, 43])).toEqual([[-71, 43], [-71.5, 43.2], [-72, 43]]);
 });
 
-test("map links put latitude first", () => {
-  const links = mapLinks([-71.5, 43.2]);
-  expect(links.apple).toContain("daddr=43.2,-71.5");
-  expect(links.google).toContain("destination=43.2,-71.5");
+test("map links go to the road, then along it, latitude first", () => {
+  const { apple, appleStart, google } = routeLinks(simple, null);
+  const a = new URL(apple).searchParams;
+  expect([a.get("source"), a.getAll("waypoint"), a.get("destination"), a.get("mode")]).toEqual([null, ["43,-72", "43.2,-71.5"], "43,-71", "driving"]);
+  const g = new URL(google).searchParams;
+  expect([g.get("origin"), g.get("waypoints"), g.get("destination"), g.get("travelmode")]).toEqual([null, "43,-72|43.2,-71.5", "43,-71", "driving"]);
+  expect(new URL(appleStart).searchParams.get("daddr")).toBe("43,-72");
+});
+
+test("every road has valid stops and fits Google's limit of three", () => {
+  for (const road of roads) {
+    expect(road.via.every((i, k) => i > (road.via[k - 1] ?? 0) && i < road.line.length - 1), road.id).toBe(true);
+    for (const from of [null, road.line[road.line.length - 1]]) {
+      const points = new URL(routeLinks(road, from).google).searchParams.get("waypoints")!.split("|");
+      expect(points.length, road.id).toBeLessThanOrEqual(3);
+      expect(new Set(points).size, road.id).toBe(points.length);
+    }
+  }
+  expect(roads.filter((r) => !googleHolds(r)).map((r) => r.id)).toEqual(["nh-175-4386-7163"]);
+});
+
+test("older Apple Maps versions are recognised", () => {
+  const iphone = (os: string, rest: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${rest}`;
+  expect(applePlansRoutes(iphone("17_6", "Version/17.6 Mobile/15E148 Safari/604.1"))).toBe(false);
+  expect(applePlansRoutes(iphone("18_3", "CriOS/130.0 Mobile/15E148 Safari/604.1"))).toBe(false);
+  expect(applePlansRoutes(iphone("18_4", "Mobile/15E148"))).toBe(true);
+  expect(applePlansRoutes(iphone("18_6", "Version/26.1 Mobile/15E148 Safari/604.1"))).toBe(true);
+  expect(applePlansRoutes("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")).toBe(true);
 });
 
 test("winter runs November to April", () => {

@@ -9,7 +9,8 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - Score: 50% curves, 25% scenery, 25% quiet and flowing
 - Without a location, or with no roads in range, it shows the whole state
 - Look: Apple-style map with a pull-up list, road-sign green, light and dark
-- Road details: score breakdown, length and drive time, directions to the nearer end in a maps app
+- Road details: score breakdown, length and drive time
+- Apple Maps and Google Maps load the whole road: from where you are to the nearer end, then along it. Android and Windows only show Google Maps
 - November to April, every road shows a winter reminder
 - Ratings: 1 to 5 stars, one per driver per road, changeable, no comments
 - Ratings move a score by up to 20 points, and get halfway there at 10 ratings. 3 stars changes nothing
@@ -21,7 +22,7 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - [x] 1. Find and score New Hampshire roads (`data/roads.json`)
 - [x] 2. Map app with nearby roads and road details
 - [x] 3. Installable, deployed to Vercel
-- [ ] 4. Sign-in and ratings
+- [ ] 4. Sign-in and ratings (built, waiting for the setup below)
 
 ## Running the app
 
@@ -66,6 +67,7 @@ osmium tags-filter work/nh.osm.pbf \
   wr/landuse=forest,residential,commercial,industrial,retail \
   wr/boundary=protected_area,national_park wr/leisure=nature_reserve -o work/filtered.osm.pbf
 python pipeline/build_roads.py work/filtered.osm.pbf work/nh.geojson data/roads.json
+python pipeline/choose_stops.py work/nh.osm.pbf data/roads.json   # about a minute
 python -m pytest pipeline/tests
 ```
 
@@ -74,5 +76,6 @@ python -m pytest pipeline/tests
 - "Quiet" is estimated from road type, junctions, stops and built-up areas, not traffic counts.
 - Winter closures are only known where OpenStreetMap records them, so some are missing.
 - Roads OpenStreetMap classes as residential are not considered.
+- Map routes were checked with a simple route planner, not with live traffic. Google Maps takes three stops at most from a phone, too few to hold it on NH 175, and the app says so.
 
 Road data © OpenStreetMap contributors, available under the [ODbL](https://www.openstreetmap.org/copyright).
