@@ -1,18 +1,23 @@
 import accountIcon from "lucide-static/icons/circle-user-round.svg?raw";
+import bookmarkIcon from "lucide-static/icons/bookmark.svg?raw";
 import backIcon from "lucide-static/icons/chevron-left.svg?raw";
+import homeIcon from "lucide-static/icons/house.svg?raw";
 import locateIcon from "lucide-static/icons/locate-fixed.svg?raw";
+import mapIcon from "lucide-static/icons/map.svg?raw";
 import navigationIcon from "lucide-static/icons/navigation.svg?raw";
-import snowIcon from "lucide-static/icons/snowflake.svg?raw";
-import starIcon from "lucide-static/icons/star.svg?raw";
 import dataUrl from "../data/roads.json?url";
-import { fill, h, icon, shape } from "./dom";
+import { fill, h, icon } from "./dom";
+import { showHome, showWelcome } from "./home";
+import { keep, recall, recent, saved } from "./keep";
 import { RoadMap } from "./map";
 import { accountPanel, ratingSection } from "./panels";
-import { drivers, Ratings } from "./ratings";
-import { applePlansRoutes, between, formatMiles, googleHolds, isWinter, milesToRoad, nearby, NEARBY_MILES, roadMiles, routeLinks, shapePath, type Point, type Road } from "./roads";
+import { Ratings } from "./ratings";
+import { applePlansRoutes, formatMiles, googleHolds, isWinter, milesToRoad, nearby, NEARBY_MILES, openNow, roadMiles, routeLinks, surprise, type Point, type Road } from "./roads";
+import { note, place, row } from "./row";
 import { Sheet } from "./sheet";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const home = $("home");
 const header = $("header");
 const body = $("body");
 const locateButton = $<HTMLButtonElement>("locate");
@@ -29,44 +34,33 @@ let locating = false;
 let notice = "";
 let listScroll = 0;
 /** Shown once, on the first page after coming back from Google. */
-let welcome = "";
+let signInResult = "";
 
-const selectedRoad = () => roads.find((r) => r.id === decodeURIComponent(location.hash.slice(1)));
-const ACCOUNT = "#account";
-const selected = () => (location.hash === ACCOUNT && ratings.enabled ? "account" : selectedRoad());
-const near = () => (user ? nearby(roads, user) : []);
+/** What's on screen: one of the two tabs, the account page, or a road. */
+type View = "home" | "map" | "account" | Road;
+const isTab = (v: View | undefined) => v === "home" || v === "map";
 
-function row(road: Road, miles: number | null) {
-  const facts = [roadMiles(road), `${road.minutes} min`];
-  if (miles !== null) facts.push(miles < 0.1 ? "You're here" : `${formatMiles(miles)} away`);
-  if (road.flags.includes("toll")) facts.push("Toll");
-  const rated = ratings.summary(road);
-  return h("li", {},
-    h("a", { class: "row", href: `#${road.id}`, id: `row-${road.id}` },
-      shape(shapePath(road.line, 44, 5), 44),
-      h("span", { class: "row-text" },
-        h("span", { class: "row-name" }, road.name),
-        h("span", { class: "row-place" }, [road.ref, between(road)].filter(Boolean).join(", ")),
-        h("span", { class: "row-facts" }, facts.join(" · ")),
-        rated ? h("span", { class: "row-rating" }, icon(starIcon), `${rated[0].toFixed(1)} from ${drivers(rated[1])}`) : null,
-      ),
-      h("span", { class: "row-score", "aria-label": `Score ${road.score}` }, String(road.score)),
-    ),
-  );
+function requested(): View {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "map" || (hash === "account" && ratings.enabled)) return hash;
+  return roads.find((r) => r.id === hash) ?? "home";
 }
+
+const near = () => (user ? nearby(roads, user) : []);
+const milesTo = (road: Road) => user && milesToRoad(user, road.line);
 
 function winterNote(road?: Road) {
   if (!winter) return null;
   const text = road?.flags.includes("seasonal")
     ? "This road closes for part of the year. Check that it's open before you go"
     : "Check winter conditions before you go";
-  return h("p", { class: "note" }, icon(snowIcon), text);
+  return note(text);
 }
 
 function showList() {
   const found = near();
   const local = found.length > 0;
-  document.title = "Fun Roads";
+  document.title = "Map · Fun Roads";
   header.replaceChildren(
     h("div", { class: "title" },
       h("div", { class: "title-text" },
@@ -74,24 +68,24 @@ function showList() {
         h("p", { class: "sub", role: "status" },
           locating ? "Finding your location" : local ? `${found.length} within ${NEARBY_MILES} miles, best first` : notice || `${roads.length} roads, best first`),
       ),
-      ratings.enabled && h("a", { class: "round", href: ACCOUNT, "aria-label": "Account" }, icon(accountIcon)),
+      ratings.enabled && h("a", { class: "round", href: "#account", "aria-label": "Account" }, icon(accountIcon)),
     ),
   );
   fill(
     body,
-    welcome && h("p", { class: "status failed", role: "alert" }, takeWelcome()),
+    signInResult && h("p", { class: "status failed", role: "alert" }, takeSignInResult()),
     !user && h("button", { class: "primary", type: "button", click: locate, ...(locating ? { disabled: "" } : {}) }, icon(locateIcon), "Show Roads Near Me"),
     winterNote(),
-    h("ol", { class: "list" }, ...(local ? found.map((n) => row(n.road, n.miles)) : roads.map((r) => row(r, null)))),
+    h("ol", { class: "list" }, ...(local ? found.map((n) => row(n.road, n.miles, ratings.summary(n.road))) : roads.map((r) => row(r, null, ratings.summary(r))))),
   );
   body.scrollTop = listScroll;
   map?.select("");
   map?.emphasise(local ? found.map((n) => n.road.id) : null);
 }
 
-function takeWelcome() {
-  const text = welcome;
-  welcome = "";
+function takeSignInResult() {
+  const text = signInResult;
+  signInResult = "";
   return text;
 }
 
@@ -123,11 +117,11 @@ function showAccount() {
   document.title = "Account · Fun Roads";
   header.replaceChildren(
     h("div", { class: "title" },
-      h("button", { class: "back", type: "button", "aria-label": "Back to list", click: goBack }, icon(backIcon)),
+      h("button", { class: "back", type: "button", "aria-label": "Back", click: goBack }, icon(backIcon)),
       h("div", { class: "title-text centered" }, h("h1", { tabindex: "-1" }, "Account")),
     ),
   );
-  fill(body, accountPanel(ratings, () => map?.updateScores(), takeWelcome()));
+  fill(body, accountPanel(ratings, () => map?.updateScores(), takeSignInResult()));
   body.scrollTop = 0;
   if (sheet.detent === "low") sheet.to("half");
 }
@@ -149,20 +143,32 @@ function mapActions(road: Road) {
   );
 }
 
+function saveButton(road: Road) {
+  const button = h("button", { class: "round save", type: "button", "aria-label": "Save road", click: () => {
+    if (saved.has(road.id)) saved.remove(road.id);
+    else saved.add(road.id);
+    draw();
+  } }, icon(bookmarkIcon));
+  const draw = () => button.setAttribute("aria-pressed", String(saved.has(road.id)));
+  draw();
+  return button;
+}
+
 function showRoad(road: Road) {
   document.title = `${road.name} · Fun Roads`;
-  const miles = user && milesToRoad(user, road.line);
+  const miles = milesTo(road);
   header.replaceChildren(
     h("div", { class: "title" },
-      h("button", { class: "back", type: "button", "aria-label": "Back to list", click: goBack }, icon(backIcon)),
+      h("button", { class: "back", type: "button", "aria-label": "Back", click: goBack }, icon(backIcon)),
       h("div", { class: "title-text" },
         h("h1", { tabindex: "-1" }, road.name),
-        h("p", { class: "sub" }, [road.ref, between(road)].filter(Boolean).join(", ")),
+        h("p", { class: "sub" }, place(road)),
       ),
+      saveButton(road),
     ),
   );
   let score = scoreSection(road);
-  const returned = welcome !== "";
+  const returned = signInResult !== "";
   const facts: [string, string][] = [["Length", roadMiles(road)], ["Drive time", `${road.minutes} min`]];
   if (miles !== null) facts.push(["Away", miles < 0.1 ? "Here" : formatMiles(miles)]);
   if (road.flags.includes("toll")) facts.push(["Cost", "Toll"]);
@@ -177,7 +183,7 @@ function showRoad(road: Road) {
         score.replaceWith(updated);
         score = updated;
         map?.updateScores();
-      }, takeWelcome()),
+      }, takeSignInResult()),
   );
   body.scrollTop = 0;
   if (sheet.detent !== "half") sheet.to("half");
@@ -186,53 +192,120 @@ function showRoad(road: Road) {
   map?.fitLines([road.line], sheet.padding());
 }
 
-/** True when the list is one step back in this tab's history. */
-let cameFromList = false;
+let welcomed = recall("welcomed") === true;
+
+function drawHome() {
+  document.title = "Fun Roads";
+  if (!welcomed) {
+    document.body.dataset.view = "welcome";
+    return showWelcome(home, roads, (share) => {
+      welcomed = true;
+      keep("welcomed", true);
+      document.body.dataset.view = "home";
+      drawHome();
+      if (share) locate();
+      home.scrollTop = 0;
+      home.querySelector("h1")?.focus({ preventScroll: true });
+    });
+  }
+  showHome(home, { roads, near: near(), user, locating, notice, winter, ratings, milesTo, locate, surprise: openSurprise });
+}
+
+const surprised = new Set<string>();
+
+function openSurprise() {
+  const found = near().map((n) => n.road);
+  const road = surprise(openNow(found.length ? found : roads, winter), surprised);
+  surprised.add(road.id);
+  location.hash = road.id;
+}
+
+/** Started the first time it's needed, so the Home Screen opens without loading a map. */
+function ensureMap() {
+  if (mapTried) return;
+  mapTried = true;
+  try {
+    map = new RoadMap($("map"), roads, sheet.padding(), open);
+    if (user) map.showUser(user);
+  } catch {
+    // No WebGL: the list and road pages still work without a map.
+    $("map").replaceChildren(h("p", { class: "map-error" }, "The map can't be shown in this browser"));
+  }
+}
+let mapTried = false;
+
+let current: View | undefined;
+/** The tab that is one step back in this tab's history, if any. */
+let cameFrom: View | undefined;
+/** The map is already showing the list's roads, perhaps moved by the driver, so leave it alone. */
+let mapOnList = false;
+
+/** Change the address without adding a step to go back to. */
+function replace(hash: string) {
+  history.replaceState(null, "", location.pathname + location.search + hash);
+  route();
+}
 
 function goBack() {
-  if (cameFromList) history.back();
-  else {
-    history.replaceState(null, "", location.pathname + location.search);
-    route();
-  }
+  if (cameFrom) history.back();
+  else replace("#map");
 }
-
-let current: Road | "account" | undefined;
 
 function route() {
-  const next = selected();
+  const next = requested();
   const previous = current;
+  if (previous === "map") listScroll = body.scrollTop;
   current = next;
-  if (next) {
-    if (!previous) listScroll = body.scrollTop;
-    if (next === "account") showAccount();
-    else showRoad(next);
-    header.querySelector("h1")?.focus({ preventScroll: true });
-  } else {
-    cameFromList = false;
-    showList();
-    if (previous === "account") header.querySelector<HTMLElement>(".round")?.focus({ preventScroll: true });
-    else if (previous) {
-      fitList();
-      document.getElementById(`row-${previous.id}`)?.focus({ preventScroll: true });
-    }
+  const tab = next === "home" ? "home" : "map";
+  document.body.dataset.view = tab;
+  for (const t of ["home", "map"]) {
+    if (t === tab) $(`tab-${t}`).setAttribute("aria-current", "page");
+    else $(`tab-${t}`).removeAttribute("aria-current");
   }
+  if (next === "home") {
+    drawHome();
+    if (typeof previous === "object") focusRoad(home, previous);
+    return;
+  }
+  ensureMap();
+  if (next === "map") {
+    showList();
+    if (!mapOnList) fitList();
+    mapOnList = true;
+    if (previous === "account") header.querySelector<HTMLElement>(".round")?.focus({ preventScroll: true });
+    else if (typeof previous === "object") focusRoad(body, previous);
+    return;
+  }
+  if (next === "account") showAccount();
+  else {
+    mapOnList = false;
+    recent.add(next.id);
+    showRoad(next);
+  }
+  header.querySelector("h1")?.focus({ preventScroll: true });
 }
 
+function focusRoad(within: HTMLElement, road: Road) {
+  within.querySelector<HTMLElement>(`a[href="#${CSS.escape(road.id)}"]`)?.focus({ preventScroll: true });
+}
+
+/** A road was tapped on the map. */
 function open(id: string) {
   if (typeof current === "object" && current.id === id) return;
-  if (current) {
-    history.replaceState(null, "", `#${id}`);
-    route();
-  } else location.hash = id;
+  if (isTab(current)) location.hash = id;
+  else replace(`#${id}`);
 }
+
+/** Where the driver was when location was asked for. */
+let askedFrom: View | undefined;
 
 function locate() {
   if (locating) return;
   if (!("geolocation" in navigator)) return located("Location isn't available in this browser, so here's the whole state");
   locating = true;
+  askedFrom = current;
   locateButton.classList.add("busy");
-  if (!current) showList();
+  refreshTab();
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       user = [coords.longitude, coords.latitude];
@@ -254,16 +327,35 @@ function located(message: string) {
   notice = message;
   listScroll = 0;
   locateButton.classList.remove("busy");
-  // Asking for nearby roads from a road's page returns to the list.
-  if (current) return goBack();
-  showList();
-  fitList();
+  mapOnList = false;
+  if (!isTab(current)) {
+    // Asking for nearby roads from a road's page goes to the list. Otherwise they opened this page while waiting, so stay.
+    if (askedFrom === current) cameFrom === "map" ? history.back() : replace("#map");
+    return;
+  }
+  refreshTab();
+  if (current === "map") {
+    fitList();
+    mapOnList = true;
+  }
 }
 
-function showLoading() {
-  header.replaceChildren(h("h1", {}, "Fun roads in New Hampshire"), h("p", { class: "sub", role: "status" }, "Loading roads"));
-  body.replaceChildren(h("div", { class: "skeleton", "aria-hidden": "true" }, ...Array.from({ length: 5 }, () => h("div", {}))));
+function refreshTab() {
+  if (current === "home") drawHome();
+  else if (current === "map") showList();
 }
+
+/** Before roads are ready, both tabs show the same thing. */
+function showStatus(title: string, text: string, role: string, content: () => HTMLElement) {
+  document.body.dataset.view = location.hash.length > 1 ? "map" : "home";
+  const heading = () => [h("h1", {}, title), h("p", { class: "sub", role }, text)];
+  fill(home, h("header", {}, ...heading()), content());
+  fill(header, ...heading());
+  fill(body, content());
+}
+
+const showLoading = () =>
+  showStatus("Fun Roads", "Loading roads", "status", () => h("div", { class: "skeleton", "aria-hidden": "true" }, ...Array.from({ length: 5 }, () => h("div", {}))));
 
 /** Pick up where the driver left off before going to Google. */
 async function finishSignIn(cancelled: boolean) {
@@ -271,12 +363,12 @@ async function finishSignIn(cancelled: boolean) {
   if (!pending) return;
   history.replaceState(null, "", `/${pending.hash}`);
   if (cancelled || !ratings.email) {
-    welcome = "Sign-in didn't finish. You can try again";
+    signInResult = "Sign-in didn't finish. You can try again";
     return;
   }
   const road = roads.find((r) => r.id === pending.road);
   if (!road || !pending.stars) return;
-  welcome = await ratings.rate(road, pending.stars).then(
+  signInResult = await ratings.rate(road, pending.stars).then(
     () => "Your rating is saved",
     () => "You're signed in, but your rating didn't save. Tap a star to try again",
   );
@@ -301,7 +393,7 @@ async function loadRatings() {
   void loaded.then(() => {
     map?.updateScores();
     // Refresh quietly, but never under a driver's finger.
-    if (!current && !locating && body.scrollTop === 0) showList();
+    if (isTab(current) && !locating && (current === "home" ? home : body).scrollTop === 0) refreshTab();
     else if (typeof current === "object" && !body.contains(document.activeElement) && body.scrollTop === 0) showRoad(current);
   });
 }
@@ -313,28 +405,32 @@ async function start() {
     if (!response.ok) throw new Error(String(response.status));
     roads = (await response.json()).roads;
   } catch {
-    header.replaceChildren(h("h1", {}, "Roads didn't load"), h("p", { class: "sub", role: "alert" }, "Check your connection and try again"));
-    body.replaceChildren(h("button", { class: "primary", type: "button", click: start }, "Try Again"));
+    showStatus("Roads didn't load", "Check your connection and try again", "alert", () => h("button", { class: "primary", type: "button", click: start }, "Try Again"));
     return;
   }
   await loadRatings();
-  try {
-    map = new RoadMap($("map"), roads, sheet.padding(), open);
-  } catch {
-    // No WebGL: the list and road pages still work without a map.
-    $("map").replaceChildren(h("p", { class: "map-error" }, "The map can't be shown in this browser"));
-  }
   route();
   // Only locate without asking if permission was already given.
   const permission = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
-  if (permission?.state === "granted" && !current) locate();
+  if (permission?.state === "granted" && isTab(current)) locate();
 }
 
 locateButton.append(icon(locateIcon));
 locateButton.addEventListener("click", locate);
+for (const [id, svg] of [["home", homeIcon], ["map", mapIcon]]) {
+  const tab = $(`tab-${id}`);
+  tab.prepend(icon(svg));
+  tab.addEventListener("click", (e) => {
+    if (current !== id) return;
+    // Tapping the tab you're on scrolls it to the top.
+    e.preventDefault();
+    (id === "home" ? home : body).scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+}
 addEventListener("hashchange", () => {
-  // Going straight from one page to another means the list is no longer one step back.
-  if (selected()) cameFromList = !current;
+  if (!current) return;
+  // Going straight from one road to another means a tab is no longer one step back.
+  if (!isTab(requested())) cameFrom = isTab(current) ? current : undefined;
   route();
 });
 void start();

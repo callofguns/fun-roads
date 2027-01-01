@@ -15,15 +15,20 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <main id="home" class="home"></main>
     <div id="map" aria-label="Map of fun roads"></div>
     <button id="locate" class="float" type="button" aria-label="Show roads near me"></button>
-    <main id="sheet" class="sheet">
+    <div id="sheet" class="sheet" role="main">
       <div id="handle" class="handle">
         <button id="grabber" class="grabber" type="button" aria-label="Expand list" aria-expanded="false"></button>
         <div id="header"></div>
       </div>
       <div id="body" class="body"></div>
-    </main>
+    </div>
+    <nav id="tabs" class="tabs" aria-label="Main">
+      <a id="tab-home" href="#">Home</a>
+      <a id="tab-map" href="#map">Map</a>
+    </nav>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
