@@ -7,6 +7,7 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - Installable web app (PWA), hosted on Vercel's free plan, no running costs
 - Paved public roads for cars; "near me" means within 15 miles
 - Two tabs. Home has the best road nearby, Surprise Me, and saved and recent roads. Map has the map and full list
+- Swipe left on Home for the Map, and pull from the left edge to go back. Swipe a road's panel for the next or previous road in the list
 - First visit shows a short welcome that asks for location
 - Saved and recent roads stay on the device, with no account
 - November to April, Home suggestions leave out roads known to close for winter

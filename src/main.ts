@@ -1,6 +1,7 @@
 import accountIcon from "lucide-static/icons/circle-user-round.svg?raw";
 import bookmarkIcon from "lucide-static/icons/bookmark.svg?raw";
 import backIcon from "lucide-static/icons/chevron-left.svg?raw";
+import nextIcon from "lucide-static/icons/chevron-right.svg?raw";
 import homeIcon from "lucide-static/icons/house.svg?raw";
 import locateIcon from "lucide-static/icons/locate-fixed.svg?raw";
 import mapIcon from "lucide-static/icons/map.svg?raw";
@@ -15,6 +16,7 @@ import { Ratings } from "./ratings";
 import { applePlansRoutes, formatMiles, googleHolds, isWinter, milesToRoad, nearby, NEARBY_MILES, openNow, roadMiles, routeLinks, surprise, type Point, type Road } from "./roads";
 import { note, place, row } from "./row";
 import { Sheet } from "./sheet";
+import { EDGE, followSwipes, type Track } from "./swipe";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const home = $("home");
@@ -57,12 +59,17 @@ function winterNote(road?: Road) {
   return note(text);
 }
 
-function showList() {
+/** What a page puts in the panel. */
+interface Page {
+  header: HTMLElement;
+  body: (Node | string | null | false)[];
+}
+
+function listPage(): Page {
   const found = near();
   const local = found.length > 0;
-  document.title = "Map · Fun Roads";
-  header.replaceChildren(
-    h("div", { class: "title" },
+  return {
+    header: h("div", { class: "title" },
       h("div", { class: "title-text" },
         h("h1", { tabindex: "-1" }, local ? "Fun roads near you" : "Fun roads in New Hampshire"),
         h("p", { class: "sub", role: "status" },
@@ -70,17 +77,23 @@ function showList() {
       ),
       ratings.enabled && h("a", { class: "round", href: "#account", "aria-label": "Account" }, icon(accountIcon)),
     ),
-  );
-  fill(
-    body,
-    signInResult && h("p", { class: "status failed", role: "alert" }, takeSignInResult()),
-    !user && h("button", { class: "primary", type: "button", click: locate, ...(locating ? { disabled: "" } : {}) }, icon(locateIcon), "Show Roads Near Me"),
-    winterNote(),
-    h("ol", { class: "list" }, ...(local ? found.map((n) => row(n.road, n.miles, ratings.summary(n.road))) : roads.map((r) => row(r, null, ratings.summary(r))))),
-  );
+    body: [
+      !user && h("button", { class: "primary", type: "button", click: locate, ...(locating ? { disabled: "" } : {}) }, icon(locateIcon), "Show Roads Near Me"),
+      winterNote(),
+      h("ol", { class: "list" }, ...(local ? found.map((n) => row(n.road, n.miles, ratings.summary(n.road))) : roads.map((r) => row(r, null, ratings.summary(r))))),
+    ],
+  };
+}
+
+function showList() {
+  const found = near();
+  const page = listPage();
+  document.title = "Map · Fun Roads";
+  fill(header, page.header);
+  fill(body, signInResult && h("p", { class: "status failed", role: "alert" }, takeSignInResult()), ...page.body);
   body.scrollTop = listScroll;
   map?.select("");
-  map?.emphasise(local ? found.map((n) => n.road.id) : null);
+  map?.emphasise(found.length ? found.map((n) => n.road.id) : null);
 }
 
 function takeSignInResult() {
@@ -154,11 +167,42 @@ function saveButton(road: Road) {
   return button;
 }
 
-function showRoad(road: Road) {
-  document.title = `${road.name} · Fun Roads`;
+/** The roads a driver flips through: the same ones, in the same order, as the list. */
+function siblings(road: Road): Road[] {
+  const found = near().map((n) => n.road);
+  return found.includes(road) ? found : roads;
+}
+
+/** Keeps the panel at its height while flipping between roads. */
+let flipping = false;
+
+function flipTo(road: Road) {
+  flipping = true;
+  replace(`#${road.id}`);
+  flipping = false;
+}
+
+/** The same as swiping, for anyone who can't or doesn't. */
+function pager(road: Road) {
+  const all = siblings(road);
+  const at = all.indexOf(road);
+  const step = (to: Road | undefined, label: string, ...content: HTMLElement[]) =>
+    h("button", { class: "round", type: "button", "aria-label": label, click: () => to && flipTo(to), ...(to ? {} : { disabled: "" }) }, ...content);
+  return h("nav", { class: "pager", "aria-label": "More roads" },
+    step(all[at - 1], "Previous road", icon(backIcon)),
+    h("span", {}, `${at + 1} of ${all.length}${all === roads ? "" : " near you"}`),
+    step(all[at + 1], "Next road", icon(nextIcon)),
+  );
+}
+
+function roadPage(road: Road, message = ""): Page {
   const miles = milesTo(road);
-  header.replaceChildren(
-    h("div", { class: "title" },
+  let score = scoreSection(road);
+  const facts: [string, string][] = [["Length", roadMiles(road)], ["Drive time", `${road.minutes} min`]];
+  if (miles !== null) facts.push(["Away", miles < 0.1 ? "Here" : formatMiles(miles)]);
+  if (road.flags.includes("toll")) facts.push(["Cost", "Toll"]);
+  return {
+    header: h("div", { class: "title" },
       h("button", { class: "back", type: "button", "aria-label": "Back", click: goBack }, icon(backIcon)),
       h("div", { class: "title-text" },
         h("h1", { tabindex: "-1" }, road.name),
@@ -166,14 +210,7 @@ function showRoad(road: Road) {
       ),
       saveButton(road),
     ),
-  );
-  let score = scoreSection(road);
-  const returned = signInResult !== "";
-  const facts: [string, string][] = [["Length", roadMiles(road)], ["Drive time", `${road.minutes} min`]];
-  if (miles !== null) facts.push(["Away", miles < 0.1 ? "Here" : formatMiles(miles)]);
-  if (road.flags.includes("toll")) facts.push(["Cost", "Toll"]);
-  fill(
-    body,
+    body: [
       h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
       mapActions(road),
       winterNote(road),
@@ -183,11 +220,21 @@ function showRoad(road: Road) {
         score.replaceWith(updated);
         score = updated;
         map?.updateScores();
-      }, takeSignInResult()),
-  );
+      }, message),
+      pager(road),
+    ],
+  };
+}
+
+function showRoad(road: Road) {
+  const result = takeSignInResult();
+  const page = roadPage(road, result);
+  document.title = `${road.name} · Fun Roads`;
+  fill(header, page.header);
+  fill(body, ...page.body);
   body.scrollTop = 0;
-  if (sheet.detent !== "half") sheet.to("half");
-  if (returned) body.querySelector(".rating")?.scrollIntoView({ block: "nearest" });
+  if (sheet.detent !== "half" && !flipping) sheet.to("half");
+  if (result) body.querySelector(".rating")?.scrollIntoView({ block: "nearest" });
   map?.select(road.id);
   map?.fitLines([road.line], sheet.padding());
 }
@@ -251,7 +298,100 @@ function goBack() {
   else replace("#map");
 }
 
+let peek: HTMLElement | null = null;
+
+/** Put a page beside the panel's current one, ready to slide in. */
+function slidePanel(page: Page | null, from: "left" | "right", scrollTop: number, done: () => void): Track {
+  const width = $("sheet").offsetWidth;
+  const side = from === "left" ? -width : width;
+  if (page) {
+    const inside = h("div", { class: "body" });
+    fill(inside, ...page.body);
+    peek = h("div", { class: "peek", "aria-hidden": "true", inert: "" }, h("div", { class: "peek-header" }, page.header), inside);
+    $("sheet").append(peek);
+    inside.scrollTop = scrollTop;
+  }
+  return {
+    width,
+    stuck: !page,
+    place: (dx) => {
+      for (const el of [header, body]) el.style.transform = `translateX(${dx}px)`;
+      if (peek) peek.style.transform = `translateX(${side + dx}px)`;
+    },
+    done,
+    cancelled: clearSlide,
+  };
+}
+
+/** Slide Home over the map, in or out. */
+function slideHome(out: boolean, done: () => void): Track {
+  const { title } = document;
+  if (out) showList();
+  else drawHome();
+  document.body.dataset.sliding = "home";
+  const width = innerWidth;
+  return {
+    width,
+    place: (dx) => (home.style.transform = `translateX(${out ? dx : dx - width}px)`),
+    done,
+    cancelled: () => {
+      // Drawing the other tab changed these.
+      document.title = title;
+      document.body.dataset.view = out ? "home" : "map";
+      clearSlide();
+    },
+  };
+}
+
+function clearSlide() {
+  peek?.remove();
+  peek = null;
+  for (const el of [home, header, body]) el.style.transform = "";
+  delete document.body.dataset.sliding;
+}
+
+/** Open a tab as if it was tapped, but straight away. */
+function enterTab(tab: "home" | "map") {
+  history.pushState(null, "", tab === "home" ? location.pathname + location.search : "#map");
+  route();
+}
+
+function beginSwipe(from: Element, x: number, direction: "left" | "right"): Track | null {
+  if (current === "home") {
+    if (direction === "right" || document.body.dataset.view === "welcome") return null;
+    // The map itself starts after the swipe, so it can't make the swipe stutter.
+    return slideHome(true, () => enterTab("map"));
+  }
+  if (x < EDGE && direction === "right") {
+    if (current === "map" || cameFrom === "home") {
+      return slideHome(false, () => {
+        if (current === "map") return enterTab("home");
+        document.body.dataset.view = "home";
+        clearSlide();
+        goBack();
+      });
+    }
+    return slidePanel(listPage(), "left", listScroll, goBack);
+  }
+  if (typeof current !== "object" || !$("sheet").contains(from)) return null;
+  const all = siblings(current);
+  const to = all[all.indexOf(current) + (direction === "left" ? 1 : -1)];
+  return slidePanel(to ? roadPage(to) : null, direction === "left" ? "right" : "left", 0, () => flipTo(to));
+}
+
+const VIEWED_AFTER = 2500;
+let viewing: ReturnType<typeof setTimeout> | undefined;
+
+/** Roads only flipped past don't count as viewed. */
+function noteViewed(road: Road) {
+  clearTimeout(viewing);
+  if (flipping) viewing = setTimeout(() => recent.add(road.id), VIEWED_AFTER);
+  else recent.add(road.id);
+}
+
 function route() {
+  clearSlide();
+  clearTimeout(viewing);
   const next = requested();
   const previous = current;
   if (previous === "map") listScroll = body.scrollTop;
@@ -279,7 +419,7 @@ function route() {
   if (next === "account") showAccount();
   else {
     mapOnList = false;
-    recent.add(next.id);
+    noteViewed(next);
     showRoad(next);
   }
   header.querySelector("h1")?.focus({ preventScroll: true });
@@ -427,6 +567,11 @@ for (const [id, svg] of [["home", homeIcon], ["map", mapIcon]]) {
     (id === "home" ? home : body).scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
 }
+followSwipes(beginSwipe);
+// A pull from the edge goes back, so keep the map from moving with it.
+addEventListener("touchstart", (e) => {
+  if (e.touches[0].clientX < EDGE && $("map").contains(e.target as Node)) e.stopPropagation();
+}, { capture: true, passive: true });
 addEventListener("hashchange", () => {
   if (!current) return;
   // Going straight from one road to another means a tab is no longer one step back.
