@@ -16,8 +16,8 @@ export interface Track {
 
 export type Direction = "left" | "right";
 
-/** Swipes that start this close to the left edge mean "go back", wherever they are. */
-export const EDGE = 40;
+/** Swipes that start this close to the left edge belong to Safari, which goes back and can't be told not to. */
+const EDGE = 32;
 const SETTLE = 300;
 
 /** Whether a swipe that is let go here should go through. `speed` is pixels per millisecond. */
@@ -32,13 +32,13 @@ export function goesThrough(dx: number, speed: number, width: number, direction:
  * Follow sideways swipes by finger or pen. `begin` says what a swipe moves, or null to leave it alone.
  * Elements that should react need `touch-action: pan-y` or `none`, or the browser keeps the gesture.
  */
-export function followSwipes(begin: (from: Element, x: number, direction: Direction) => Track | null) {
+export function followSwipes(begin: (from: Element, direction: Direction) => Track | null) {
   const { classList } = document.body;
   /** From the first sideways movement until everything has settled. */
   let busy = false;
 
   addEventListener("pointerdown", (e) => {
-    if (busy || !e.isPrimary || e.pointerType === "mouse" || !(e.target instanceof Element)) return;
+    if (busy || e.clientX < EDGE || !e.isPrimary || e.pointerType === "mouse" || !(e.target instanceof Element)) return;
     const from = e.target;
     let track: Track | null = null;
     let direction: Direction = "left";
@@ -64,7 +64,7 @@ export function followSwipes(begin: (from: Element, x: number, direction: Direct
       if (!track) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
         direction = dx < 0 ? "left" : "right";
-        if (Math.abs(dx) > Math.abs(dy) * 1.2 && !document.querySelector(".dragging")) track = begin(from, e.clientX, direction);
+        if (Math.abs(dx) > Math.abs(dy) * 1.2 && !document.querySelector(".dragging")) track = begin(from, direction);
         if (!track) return stop();
         busy = true;
         classList.add("swiping");

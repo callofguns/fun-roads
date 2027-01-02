@@ -7,7 +7,7 @@ A free phone web app for finding fun roads to drive, starting with New Hampshire
 - Installable web app (PWA), hosted on Vercel's free plan, no running costs
 - Paved public roads for cars; "near me" means within 15 miles
 - Two tabs. Home has the best road nearby, Surprise Me, and saved and recent roads. Map has the map and full list
-- Swipe left on Home for the Map, and pull from the left edge to go back. Swipe a road's panel for the next or previous road in the list
+- Swipe left on Home for the Map, and swipe the road list right for Home. The left edge is left alone because Safari's own back swipe lives there. Swipe a road's panel for the next or previous road in the list
 - Animations, following the motion rules of the [stageshow](https://github.com/benjitaylor/skills/tree/main/stageshow) skill: roads draw themselves, scores count up, bars fill, and a small car drives the big road on Home, slowing for bends. The welcome shows a looping demo of the app
 - Settings (the gear on Home) has Playful (the default), Smooth and Off. Phones set to reduce motion start with Off
 - First visit shows a short welcome that asks for location

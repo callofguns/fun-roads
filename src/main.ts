@@ -18,7 +18,7 @@ import { applePlansRoutes, formatMiles, googleHolds, isWinter, milesToRoad, near
 import { note, place, row } from "./row";
 import { settingsPanel } from "./settings";
 import { Sheet } from "./sheet";
-import { EDGE, followSwipes, type Track } from "./swipe";
+import { followSwipes, type Track } from "./swipe";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const home = $("home");
@@ -331,7 +331,7 @@ function goBack() {
 let peek: HTMLElement | null = null;
 
 /** Put a page beside the panel's current one, ready to slide in. */
-function slidePanel(page: Page | null, from: "left" | "right", scrollTop: number, done: () => void): Track {
+function slidePanel(page: Page | null, from: "left" | "right", done: () => void): Track {
   const width = $("sheet").offsetWidth;
   const side = from === "left" ? -width : width;
   if (page) {
@@ -339,7 +339,6 @@ function slidePanel(page: Page | null, from: "left" | "right", scrollTop: number
     fill(inside, ...page.body);
     peek = h("div", { class: "peek", "aria-hidden": "true", inert: "" }, h("div", { class: "peek-header" }, page.header), inside);
     $("sheet").append(peek);
-    inside.scrollTop = scrollTop;
   }
   return {
     width,
@@ -391,27 +390,26 @@ function enterTab(tab: "home" | "map") {
   route();
 }
 
-function beginSwipe(from: Element, x: number, direction: "left" | "right"): Track | null {
+function beginSwipe(from: Element, direction: "left" | "right"): Track | null {
   if (current === "home") {
     if (direction === "right" || document.body.dataset.view === "welcome") return null;
     // The map itself starts after the swipe, so it can't make the swipe stutter.
     return slideHome(true, () => enterTab("map"));
   }
-  if (x < EDGE && direction === "right") {
-    if (current === "map" || cameFrom === "home") {
-      return slideHome(false, () => {
-        if (current === "map") return enterTab("home");
-        document.body.dataset.view = "home";
-        clearSlide();
-        goBack();
-      });
-    }
-    return slidePanel(listPage(), "left", listScroll, goBack);
+  // Dragging the map itself moves the map.
+  if (!$("sheet").contains(from)) return null;
+  if (typeof current !== "object") {
+    if (direction === "left" || (current !== "map" && cameFrom !== "home")) return null;
+    return slideHome(false, () => {
+      if (current === "map") return enterTab("home");
+      document.body.dataset.view = "home";
+      clearSlide();
+      goBack();
+    });
   }
-  if (typeof current !== "object" || !$("sheet").contains(from)) return null;
   const all = siblings(current);
   const to = all[all.indexOf(current) + (direction === "left" ? 1 : -1)];
-  return slidePanel(to ? roadPage(to) : null, direction === "left" ? "right" : "left", 0, () => flipTo(to, true));
+  return slidePanel(to ? roadPage(to) : null, direction === "left" ? "right" : "left", () => flipTo(to, true));
 }
 
 const VIEWED_AFTER = 2500;
@@ -611,10 +609,6 @@ for (const [id, svg] of [["home", homeIcon], ["map", mapIcon]]) {
   });
 }
 followSwipes(beginSwipe);
-// A pull from the edge goes back, so keep the map from moving with it.
-addEventListener("touchstart", (e) => {
-  if (e.touches[0].clientX < EDGE && $("map").contains(e.target as Node)) e.stopPropagation();
-}, { capture: true, passive: true });
 addEventListener("hashchange", () => {
   if (!current) return;
   // Going straight from one road to another means a tab is no longer one step back.
