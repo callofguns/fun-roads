@@ -2,6 +2,7 @@ import type { FeatureCollection } from "geojson";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { byStrength, eased, motion } from "./motion";
 import type { Point, Road } from "./roads";
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -23,7 +24,9 @@ export interface Padding {
 export class RoadMap {
   private map: maplibregl.Map;
   private dark = matchMedia("(prefers-color-scheme: dark)");
-  private still = matchMedia("(prefers-reduced-motion: reduce)");
+  /** The frame that draws the chosen road, and whether it still has to start. */
+  private drawing = 0;
+  private undrawn = false;
   private marker: maplibregl.Marker | null = null;
   private shown: string[] | null = null;
   private selected = "";
@@ -87,6 +90,8 @@ export class RoadMap {
     this.map.addSource("roads", {
       type: "geojson",
       data: this.data(),
+      // Lets the chosen road be drawn from one end to the other.
+      lineMetrics: true,
     });
     if (this.dark.matches) {
       // The stock dark style prints town names too dim to read outdoors.
@@ -107,6 +112,7 @@ export class RoadMap {
       paint: { "line-color": color.road, "line-width": 7 },
     }, labels);
     this.paint();
+    if (this.undrawn) this.draw();
   }
 
   private paint() {
@@ -124,12 +130,41 @@ export class RoadMap {
   }
 
   select(id: string) {
+    const fresh = id !== this.selected;
     this.selected = id;
     this.paint();
+    if (!fresh) return;
+    this.undrawn = id !== "";
+    this.draw();
+  }
+
+  /** Draw the chosen road from its start to its end. */
+  private draw() {
+    cancelAnimationFrame(this.drawing);
+    if (!this.map.getLayer("selected")) return;
+    if (!this.undrawn || motion() === "off") return this.reveal(1);
+    this.undrawn = false;
+    const time = byStrength(1700, 850);
+    // The view starts moving first, so the road is drawn where it will be looked at.
+    const start = performance.now() + 200;
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / time));
+      this.reveal(eased(t));
+      if (t < 1) this.drawing = requestAnimationFrame(step);
+    };
+    step(start);
+  }
+
+  private reveal(part: number) {
+    const color = COLORS[this.dark.matches ? "dark" : "light"];
+    for (const [layer, paint] of [["selected", color.road], ["selected-casing", color.casing]]) {
+      if (!this.map.getLayer(layer)) return;
+      this.map.setPaintProperty(layer, "line-gradient", part < 1 ? ["step", ["line-progress"], paint, Math.max(part, 0.0001), "rgba(0,0,0,0)"] : undefined);
+    }
   }
 
   private fit(bounds: maplibregl.LngLatBoundsLike, padding: Padding, maxZoom = 14) {
-    this.map.fitBounds(bounds, { padding, maxZoom, duration: this.still.matches ? 0 : 700 });
+    this.map.fitBounds(bounds, { padding, maxZoom, duration: motion() === "off" ? 0 : 700 });
   }
 
   fitState(padding: Padding) {

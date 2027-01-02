@@ -8,13 +8,15 @@ import mapIcon from "lucide-static/icons/map.svg?raw";
 import navigationIcon from "lucide-static/icons/navigation.svg?raw";
 import dataUrl from "../data/roads.json?url";
 import { fill, h, icon } from "./dom";
-import { showHome, showWelcome } from "./home";
+import { homeMoving, showHome, showWelcome } from "./home";
 import { keep, recall, recent, saved } from "./keep";
 import { RoadMap } from "./map";
+import { count, motion, startMotion, whenSeen } from "./motion";
 import { accountPanel, ratingSection } from "./panels";
 import { Ratings } from "./ratings";
 import { applePlansRoutes, formatMiles, googleHolds, isWinter, milesToRoad, nearby, NEARBY_MILES, openNow, roadMiles, routeLinks, surprise, type Point, type Road } from "./roads";
 import { note, place, row } from "./row";
+import { settingsPanel } from "./settings";
 import { Sheet } from "./sheet";
 import { EDGE, followSwipes, type Track } from "./swipe";
 
@@ -38,13 +40,13 @@ let listScroll = 0;
 /** Shown once, on the first page after coming back from Google. */
 let signInResult = "";
 
-/** What's on screen: one of the two tabs, the account page, or a road. */
-type View = "home" | "map" | "account" | Road;
+/** What's on screen: one of the two tabs, settings, the account page, or a road. */
+type View = "home" | "map" | "settings" | "account" | Road;
 const isTab = (v: View | undefined) => v === "home" || v === "map";
 
 function requested(): View {
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash === "map" || (hash === "account" && ratings.enabled)) return hash;
+  if (hash === "map" || hash === "settings" || (hash === "account" && ratings.enabled)) return hash;
   return roads.find((r) => r.id === hash) ?? "home";
 }
 
@@ -111,32 +113,52 @@ function fitList() {
 function part(name: string, value: number, share: string) {
   return h("div", { class: "part" },
     h("dt", {}, name, " ", h("span", {}, share)),
-    h("dd", {}, h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `width:${value}%` })), h("span", { class: "part-value" }, String(value))),
+    h("dd", {}, h("span", { class: "bar", "aria-hidden": "true" }, h("span", { style: `--v:${value / 100}` })), h("span", { class: "part-value" }, String(value))),
   );
 }
 
-function scoreSection(road: Road) {
+/** `from` counts the score up or down to its new value. `filling` also fills the bars. */
+function scoreSection(road: Road, from = road.score, filling = false) {
   const mapScore = ratings.mapScore(road);
   const change = road.score - mapScore;
-  return h("section", { class: "scores", "aria-labelledby": "score-title" },
-    h("h2", { id: "score-title" }, `Score ${road.score}`),
+  const moving = motion() !== "off";
+  const number = h("span", { class: "score-number" }, String(moving ? from : road.score));
+  const section = h("section", { class: "scores", "aria-labelledby": "score-title" },
+    h("h2", { id: "score-title", "aria-label": `Score ${road.score}` }, "Score ", number),
     change !== 0 && h("p", { class: "change" }, `${mapScore} from map data, ${change > 0 ? "plus" : "minus"} ${Math.abs(change)} from driver ratings`),
     h("dl", {}, part("Curves", road.curves, "50% of map score"), part("Scenery", road.scenery, "25%"), part("Quiet", road.quiet, "25%")),
     h("p", { class: "fine" }, "Scored from map data and compared with other New Hampshire roads. Quiet is an estimate, not a traffic count."),
   );
+  if (moving && from !== road.score) whenSeen(number, () => count(number, from, road.score));
+  if (moving && filling) {
+    for (const part of section.querySelectorAll(".part")) {
+      part.classList.add("waiting");
+      whenSeen(part, () => part.classList.remove("waiting"));
+    }
+  }
+  return section;
 }
 
-function showAccount() {
-  document.title = "Account · Fun Roads";
+/** A page that isn't a road: a back button and a title. */
+function plainPage(title: string, content: HTMLElement) {
+  document.title = `${title} · Fun Roads`;
   header.replaceChildren(
     h("div", { class: "title" },
       h("button", { class: "back", type: "button", "aria-label": "Back", click: goBack }, icon(backIcon)),
-      h("div", { class: "title-text centered" }, h("h1", { tabindex: "-1" }, "Account")),
+      h("div", { class: "title-text centered" }, h("h1", { tabindex: "-1" }, title)),
     ),
   );
-  fill(body, accountPanel(ratings, () => map?.updateScores(), takeSignInResult()));
+  fill(body, content);
   body.scrollTop = 0;
   if (sheet.detent === "low") sheet.to("half");
+}
+
+const showAccount = () => plainPage("Account", accountPanel(ratings, () => map?.updateScores(), takeSignInResult()));
+
+function showSettings() {
+  const pool = near().map((n) => n.road);
+  plainPage("Settings", settingsPanel(openNow(pool.length ? pool : roads, winter)[0]));
+  sheet.to("full");
 }
 
 /** Buttons that load the whole road into the maps apps this device has. */
@@ -175,11 +197,14 @@ function siblings(road: Road): Road[] {
 
 /** Keeps the panel at its height while flipping between roads. */
 let flipping = false;
+/** The page slid in with its score already showing. */
+let slid = false;
 
-function flipTo(road: Road) {
+function flipTo(road: Road, bySwipe = false) {
   flipping = true;
+  slid = bySwipe;
   replace(`#${road.id}`);
-  flipping = false;
+  flipping = slid = false;
 }
 
 /** The same as swiping, for anyone who can't or doesn't. */
@@ -195,9 +220,10 @@ function pager(road: Road) {
   );
 }
 
-function roadPage(road: Road, message = ""): Page {
+function roadPage(road: Road, message = "", arriving = false): Page {
   const miles = milesTo(road);
-  let score = scoreSection(road);
+  let score = scoreSection(road, arriving ? 0 : road.score, arriving);
+  let shown = road.score;
   const facts: [string, string][] = [["Length", roadMiles(road)], ["Drive time", `${road.minutes} min`]];
   if (miles !== null) facts.push(["Away", miles < 0.1 ? "Here" : formatMiles(miles)]);
   if (road.flags.includes("toll")) facts.push(["Cost", "Toll"]);
@@ -216,7 +242,8 @@ function roadPage(road: Road, message = ""): Page {
       winterNote(road),
       score,
       ratings.enabled && ratingSection(ratings, road, () => {
-        const updated = scoreSection(road);
+        const updated = scoreSection(road, shown);
+        shown = road.score;
         score.replaceWith(updated);
         score = updated;
         map?.updateScores();
@@ -226,9 +253,12 @@ function roadPage(road: Road, message = ""): Page {
   };
 }
 
+let lastShown: Road | undefined;
+
 function showRoad(road: Road) {
   const result = takeSignInResult();
-  const page = roadPage(road, result);
+  const page = roadPage(road, result, road !== lastShown && !slid);
+  lastShown = road;
   document.title = `${road.name} · Fun Roads`;
   fill(header, page.header);
   fill(body, ...page.body);
@@ -245,7 +275,7 @@ function drawHome() {
   document.title = "Fun Roads";
   if (!welcomed) {
     document.body.dataset.view = "welcome";
-    return showWelcome(home, roads, (share) => {
+    return showWelcome(home, roads, winter, (share) => {
       welcomed = true;
       keep("welcomed", true);
       document.body.dataset.view = "home";
@@ -316,7 +346,10 @@ function slidePanel(page: Page | null, from: "left" | "right", scrollTop: number
     stuck: !page,
     place: (dx) => {
       for (const el of [header, body]) el.style.transform = `translateX(${dx}px)`;
-      if (peek) peek.style.transform = `translateX(${side + dx}px)`;
+      if (!peek) return;
+      peek.style.transform = `translateX(${side + dx}px)`;
+      // The bars fill as the page is pulled in.
+      if (motion() !== "off") peek.style.setProperty("--arrive", String(Math.abs(dx) / width));
     },
     done,
     cancelled: clearSlide,
@@ -329,6 +362,7 @@ function slideHome(out: boolean, done: () => void): Track {
   if (out) showList();
   else drawHome();
   document.body.dataset.sliding = "home";
+  homeMoving(true);
   const width = innerWidth;
   return {
     width,
@@ -338,6 +372,7 @@ function slideHome(out: boolean, done: () => void): Track {
       // Drawing the other tab changed these.
       document.title = title;
       document.body.dataset.view = out ? "home" : "map";
+      homeMoving(out);
       clearSlide();
     },
   };
@@ -376,7 +411,7 @@ function beginSwipe(from: Element, x: number, direction: "left" | "right"): Trac
   if (typeof current !== "object" || !$("sheet").contains(from)) return null;
   const all = siblings(current);
   const to = all[all.indexOf(current) + (direction === "left" ? 1 : -1)];
-  return slidePanel(to ? roadPage(to) : null, direction === "left" ? "right" : "left", 0, () => flipTo(to));
+  return slidePanel(to ? roadPage(to) : null, direction === "left" ? "right" : "left", 0, () => flipTo(to, true));
 }
 
 const VIEWED_AFTER = 2500;
@@ -398,12 +433,18 @@ function route() {
   current = next;
   const tab = next === "home" ? "home" : "map";
   document.body.dataset.view = tab;
+  // Settings opens from Home, so it stays lit there.
+  const lit = next === "settings" ? "home" : tab;
   for (const t of ["home", "map"]) {
-    if (t === tab) $(`tab-${t}`).setAttribute("aria-current", "page");
+    if (t === lit) $(`tab-${t}`).setAttribute("aria-current", "page");
     else $(`tab-${t}`).removeAttribute("aria-current");
   }
+  if (typeof next !== "object") lastShown = undefined;
+  if (previous === "settings" && next !== "settings") sheet.to("half");
+  homeMoving(next === "home");
   if (next === "home") {
     drawHome();
+    if (previous === "settings") home.querySelector<HTMLElement>('a[href="#settings"]')?.focus({ preventScroll: true });
     if (typeof previous === "object") focusRoad(home, previous);
     return;
   }
@@ -417,6 +458,7 @@ function route() {
     return;
   }
   if (next === "account") showAccount();
+  else if (next === "settings") showSettings();
   else {
     mapOnList = false;
     noteViewed(next);
@@ -555,6 +597,7 @@ async function start() {
   if (permission?.state === "granted" && isTab(current)) locate();
 }
 
+startMotion();
 locateButton.append(icon(locateIcon));
 locateButton.addEventListener("click", locate);
 for (const [id, svg] of [["home", homeIcon], ["map", mapIcon]]) {
@@ -564,7 +607,7 @@ for (const [id, svg] of [["home", homeIcon], ["map", mapIcon]]) {
     if (current !== id) return;
     // Tapping the tab you're on scrolls it to the top.
     e.preventDefault();
-    (id === "home" ? home : body).scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    (id === "home" ? home : body).scrollTo({ top: 0, behavior: motion() === "off" ? "auto" : "smooth" });
   });
 }
 followSwipes(beginSwipe);
