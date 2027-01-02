@@ -123,8 +123,8 @@ export function surprise(roads: Road[], seen: ReadonlySet<string>, random = Math
   return from[Math.floor(random() * from.length)];
 }
 
-/** The road's own shape as an SVG path, centred in a box. */
-export function shapePath(line: Point[], width: number, inset: number, height = width): string {
+/** The road's own shape, centred in a box. */
+export function shapeSpots(line: Point[], width: number, inset: number, height = width): [number, number][] {
   const points = line.map((p) => offset(line[0], p));
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
@@ -132,14 +132,19 @@ export function shapePath(line: Point[], width: number, inset: number, height = 
   const scale = Math.min((width - inset * 2) / Math.max(maxX - minX, 1e-6), (height - inset * 2) / Math.max(maxY - minY, 1e-6));
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
+  return points.map(([x, y]) => [width / 2 + (x - cx) * scale, height / 2 - (y - cy) * scale]);
+}
+
+/** Spots as an SVG path. Skips detail too small to see, but always keeps the far end. */
+export function spotsPath(spots: [number, number][]): string {
   let path = "";
   let last: [number, number] | null = null;
-  points.forEach(([x, y], i) => {
-    const at: [number, number] = [width / 2 + (x - cx) * scale, height / 2 - (y - cy) * scale];
-    // Skip detail too small to see, but always keep the far end.
-    if (last && i < points.length - 1 && Math.hypot(at[0] - last[0], at[1] - last[1]) < 0.7) return;
+  spots.forEach((at, i) => {
+    if (last && i < spots.length - 1 && Math.hypot(at[0] - last[0], at[1] - last[1]) < 0.7) return;
     path += `${last ? "L" : "M"}${at[0].toFixed(1)} ${at[1].toFixed(1)}`;
     last = at;
   });
   return path;
 }
+
+export const shapePath = (line: Point[], width: number, inset: number, height = width) => spotsPath(shapeSpots(line, width, inset, height));

@@ -1,5 +1,3 @@
-import { shapePath, type Point } from "./roads";
-
 type Child = Node | string | null | false | undefined;
 
 /** Build an element. Text always goes in as text, never as HTML, because road names come from public data. */
@@ -23,31 +21,20 @@ export function fill(el: Element, ...children: Child[]) {
 }
 
 /** One of our bundled icons. */
-export function icon(svg: string): HTMLElement {
+export function icon(source: string): HTMLElement {
   const el = h("span", { class: "icon", "aria-hidden": "true" });
-  el.innerHTML = svg;
+  el.innerHTML = source;
   return el;
 }
 
-const SVG = "http://www.w3.org/2000/svg";
-
-function drawing(width: number, height: number, className: string, ...paths: string[]): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.setAttribute("class", className);
-  svg.setAttribute("aria-hidden", "true");
-  for (const d of paths) {
-    const line = document.createElementNS(SVG, "path");
-    line.setAttribute("d", d);
-    svg.append(line);
-  }
-  return svg;
+/** Build part of a drawing. */
+export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, ...children: SVGElement[]): SVGElementTagNameMap[K] {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+  el.append(...children);
+  return el;
 }
 
-export const shape = (path: string, size: number) => drawing(size, size, "shape", path);
+export const svgPath = (d: string, className = "") => svg("path", className ? { d, class: className } : { d });
 
-/** A road drawn large, with a painted centre line. */
-export function paintedRoad(line: Point[], width: number, height: number): SVGSVGElement {
-  const path = shapePath(line, width, 20, height);
-  return drawing(width, height, "painted", path, path);
-}
+export const shape = (path: string, size: number) => svg("svg", { viewBox: `0 0 ${size} ${size}`, class: "shape", "aria-hidden": "true" }, svgPath(path));

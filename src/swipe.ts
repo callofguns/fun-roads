@@ -1,3 +1,5 @@
+import { motion } from "./motion";
+
 /** Something a sideways swipe moves. */
 export interface Track {
   /** How far a full swipe travels, in pixels. */
@@ -17,7 +19,6 @@ export type Direction = "left" | "right";
 /** Swipes that start this close to the left edge mean "go back", wherever they are. */
 export const EDGE = 40;
 const SETTLE = 300;
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Whether a swipe that is let go here should go through. `speed` is pixels per millisecond. */
 export function goesThrough(dx: number, speed: number, width: number, direction: Direction): boolean {
@@ -88,7 +89,7 @@ export function followSwipes(begin: (from: Element, x: number, direction: Direct
         busy = false;
         if (through) going.done();
         else going.cancelled();
-      }, still.matches ? 0 : SETTLE);
+      }, motion() === "off" ? 0 : SETTLE);
     };
     // A second finger means zooming, not swiping.
     const second = (o: PointerEvent) => {
